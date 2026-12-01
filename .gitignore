@@ -48,3 +48,13 @@ build/
 
 
 *.env
+
+# Downloaded Spider databases
+/dataset/spider/database/
+
+# Experimental results
+/result_*/
+/results_*/
+
+# Local patches
+/*.patch

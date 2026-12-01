@@ -3,6 +3,7 @@ import random
 import os
 import json
 from pathlib import Path
+from functools import lru_cache
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -541,41 +542,37 @@ class MaskedCachedExampleSelector(object):
     - Uses runtime preprocessing output from target (no train schema-linking lookup)
     """
     
-    def __init__(self, data, *args, **kwargs):        
-        self.SELECT_MODEL = "sentence-transformers/all-mpnet-base-v2"
-        self.mask_token = "<mask>"   # Schema elements (columns, tables)
-        self.value_token = "<unk>"   # Values (numbers, cells)
-        
-        # Load precomputed masked embeddings cache
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _load_resources():
+        """Load immutable retrieval resources once per server process."""
         cache_file = PROJECT_ROOT / 'vector_cache' / 'masked_embeddings_cache.npz'
-        if not os.path.exists(cache_file):
-            raise FileNotFoundError(
-                f"Masked cache file not found: {cache_file}\n"
-                f"Please run 'python create_masked_cache.py' first to generate the masked cache."
-            )
-        
-        print(f"Loading masked embeddings cache from {cache_file}...")
-        cache_data = np.load(cache_file, allow_pickle=True)
-        
-        # Load cache components
-        self.train_embeddings = cache_data['embeddings']
-        self.cached_masked_questions = cache_data['masked_questions'].tolist()
-        self.valid_indices = cache_data['valid_indices'].tolist()
-        self.model_name = str(cache_data['model_name'])
-        self.distance_metric = str(cache_data['distance_metric'])
-        
-        print(f"Masked cache loaded: {len(self.cached_masked_questions)} samples, {self.train_embeddings.shape[1]}D embeddings")
-        print(f"Distance metric: {self.distance_metric}")
-        print(f"Mask tokens: {self.mask_token} (schema), {self.value_token} (values)")
-        
-        # Load training data for results
+        with np.load(cache_file, allow_pickle=True) as cache_data:
+            train_embeddings = cache_data['embeddings']
+            cached_masked_questions = cache_data['masked_questions'].tolist()
+            valid_indices = cache_data['valid_indices'].tolist()
+            model_name = str(cache_data['model_name'])
+            distance_metric = str(cache_data['distance_metric'])
+
         train_file = PROJECT_ROOT / 'dataset' / 'spider' / 'train_spider.json'
         with open(train_file, 'r', encoding='utf-8') as f:
-            self.train_json = json.load(f)
-        
-        # Initialize sentence transformer for query encoding
+            train_json = json.load(f)
+
         from sentence_transformers import SentenceTransformer
-        self.bert_model = SentenceTransformer(self.SELECT_MODEL, device="cpu")
+        bert_model = SentenceTransformer(
+            "sentence-transformers/all-mpnet-base-v2", device="cpu"
+        )
+        print(f"Masked retrieval resources initialized: {len(train_json)} training examples")
+        return (train_embeddings, cached_masked_questions, valid_indices,
+                model_name, distance_metric, train_json, bert_model)
+
+    def __init__(self, data, *args, **kwargs):
+        self.SELECT_MODEL = "sentence-transformers/all-mpnet-base-v2"
+        self.mask_token = "<mask>"
+        self.value_token = "<unk>"
+        (self.train_embeddings, self.cached_masked_questions, self.valid_indices,
+         self.model_name, self.distance_metric, self.train_json,
+         self.bert_model) = self._load_resources()
 
     def _mask_question_with_schema_linking(self, question_tokens, sc_link, cv_link):
         """Apply mask processing to question tokens using schema linking information"""
@@ -657,15 +654,17 @@ class MaskedCachedExampleSelector(object):
             if self.train_json[train_index]["question"] == target["question"]:
                 continue
             
-            # Add compatibility fields for prompt template
-            self.train_json[train_index]["query_skeleton"] = self.train_json[train_index].get("query_skeleton", "")
-            self.train_json[train_index]["question_pattern"] = self.train_json[train_index].get("question_pattern", "")
-            
             top_pairs.append((train_index, d))
             if len(top_pairs) >= num_example:
                 break
         
-        return [self.train_json[index] for (index, d) in top_pairs]
+        examples = []
+        for index, _distance in top_pairs:
+            example = dict(self.train_json[index])
+            example.setdefault("query_skeleton", "")
+            example.setdefault("question_pattern", "")
+            examples.append(example)
+        return examples
     
     def domain_mask(self, candidates: list, db_id):
         """兼容性方法"""

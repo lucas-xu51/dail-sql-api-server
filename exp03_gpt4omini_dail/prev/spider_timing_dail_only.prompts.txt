@@ -1,0 +1,204 @@
+
+================ LLM PROMPTS ================
+Index: 0
+Database: concert_singer
+Mode: dail_only
+Question: How many singers do we have?
+Started at: 2026-12-01T00:42:51.314Z
+Finished at: 2026-12-01T00:42:53.511Z
+Status: completed
+
+Stage: generation, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+/* Some SQL examples are provided based on similar problems: */
+/* Answer the following: How many aircrafts do we have? */
+SELECT count(*) FROM Aircraft
+
+/* Answer the following: How many employees do we have? */
+SELECT count(*) FROM Employee
+
+/* Answer the following: How many flights do we have? */
+SELECT count(*) FROM Flight
+
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### How many singers do we have?
+SELECT 
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 1
+Database: concert_singer
+Mode: dail_only
+Question: What is the total number of singers?
+Started at: 2026-12-01T00:42:53.514Z
+Finished at: 2026-12-01T00:42:55.637Z
+Status: completed
+
+Stage: generation, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+/* Some SQL examples are provided based on similar problems: */
+/* Answer the following: What is the total number of students? */
+SELECT count(*) FROM Student
+
+/* Answer the following: What is the total number of companies? */
+SELECT count(*) FROM company
+
+/* Answer the following: What is the total number of campuses? */
+SELECT count(*) FROM campuses
+
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What is the total number of singers?
+SELECT 
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 2
+Database: concert_singer
+Mode: dail_only
+Question: Show name, country, age for all singers ordered by age from the oldest to the youngest.
+Started at: 2026-12-01T00:42:55.640Z
+Finished at: 2026-12-01T00:42:57.880Z
+Status: completed
+
+Stage: generation, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+/* Some SQL examples are provided based on similar problems: */
+/* Answer the following: Show the working years of managers in descending order of their level. */
+SELECT Working_year_starts FROM manager ORDER BY LEVEL DESC
+
+/* Answer the following: Show the names of members in ascending order of their rank in rounds. */
+SELECT T1.Name FROM member AS T1 JOIN round AS T2 ON T1.Member_ID  =  T2.Member_ID ORDER BY Rank_in_Round ASC
+
+/* Answer the following: For each party, find its location and the name of its host. Sort the result in ascending order of the age of the host. */
+SELECT T3.Location ,  T2.Name FROM party_host AS T1 JOIN HOST AS T2 ON T1.Host_ID  =  T2.Host_ID JOIN party AS T3 ON T1.Party_ID  =  T3.Party_ID ORDER BY T2.Age
+
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### Show name, country, age for all singers ordered by age from the oldest to the youngest.
+SELECT 
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 3
+Database: concert_singer
+Mode: dail_only
+Question: What are the names, countries, and ages for every singer in descending order of age?
+Started at: 2026-12-01T00:42:57.885Z
+Finished at: 2026-12-01T00:43:00.221Z
+Status: completed
+
+Stage: generation, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+/* Some SQL examples are provided based on similar problems: */
+/* Answer the following: What are the years, titles, and publishers for all books, ordered by year descending? */
+SELECT YEAR ,  book_title ,  publisher FROM book_club ORDER BY YEAR DESC
+
+/* Answer the following: What are the themes and years for exhibitions, sorted by ticket price descending? */
+SELECT theme ,  YEAR FROM exhibition ORDER BY ticket_price DESC
+
+/* Answer the following: What are the total points for all gymnasts, ordered by total points descending? */
+SELECT Total_Points FROM gymnast ORDER BY Total_Points DESC
+
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What are the names, countries, and ages for every singer in descending order of age?
+SELECT 
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 4
+Database: concert_singer
+Mode: dail_only
+Question: What is the average, minimum, and maximum age of all singers from France?
+Started at: 2026-12-01T00:43:00.225Z
+Finished at: 2026-12-01T00:43:02.233Z
+Status: completed
+
+Stage: generation, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+/* Some SQL examples are provided based on similar problems: */
+/* Answer the following: What is the average and maximum number of total passengers for train stations in London or Glasgow? */
+SELECT avg(total_passengers) ,  max(total_passengers) FROM station WHERE LOCATION  =  'London' OR LOCATION  =  'Glasgow'
+
+/* Answer the following: What are the job titles, and range of salaries for jobs with maximum salary between 12000 and 18000? */
+SELECT job_title ,  max_salary - min_salary FROM jobs WHERE max_salary BETWEEN 12000 AND 18000
+
+/* Answer the following: What is the average unit price of tracks that belong to Jazz genre? */
+SELECT AVG(UnitPrice) FROM GENRE AS T1 JOIN TRACK AS T2 ON T1.GenreId  =  T2.GenreId WHERE T1.Name  =  "Jazz"
+
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What is the average, minimum, and maximum age of all singers from France?
+SELECT 
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 5
+Database: concert_singer
+Mode: dail_only
+Question: What is the average, minimum, and maximum age for all French singers?
+Started at: 2026-12-01T00:43:02.236Z
+Finished at: 2026-12-01T00:43:04.436Z
+Status: completed
+
+Stage: generation, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+/* Some SQL examples are provided based on similar problems: */
+/* Answer the following: What are the maximum and minimum age of students with major 600? */
+SELECT max(Age) ,  min(Age) FROM STUDENT WHERE Major  =  600
+
+/* Answer the following: What are the maximum and minimum sales of the companies whose industries are not "Banking". */
+SELECT max(Sales_billion) ,  min(Sales_billion) FROM Companies WHERE Industry != "Banking"
+
+/* Answer the following: What are the minimum and maximum membership amounts for all branches that either opened in 2011 or are located in London? */
+SELECT min(membership_amount) ,  max(membership_amount) FROM branch WHERE open_year  =  2011 OR city  =  'London'
+
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What is the average, minimum, and maximum age for all French singers?
+SELECT 
+--- END PROMPT ---

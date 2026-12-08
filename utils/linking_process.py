@@ -157,7 +157,8 @@ class SpiderEncoderV2Preproc(abstract_preproc.AbstractPreproc):
         self.debug_count = 0  # Reset the debug counter
 
 
-    def preprocess_item(self, item, schema, validation_info, section):
+    def preprocess_item(self, item, schema, validation_info, section,
+                        tokenized_question=None, skip_cv_link=False):
         # 1. Extract the original data (for the final output)
         original_question = item['question']
         original_question_toks = item['question_toks'].copy()
@@ -179,14 +180,20 @@ class SpiderEncoderV2Preproc(abstract_preproc.AbstractPreproc):
             compute_question_toks = original_question_toks
 
         # 3. Generate tokens based on computational data
-        question, _ = self._tokenize_for_copying(compute_question_toks, compute_question)
-        _, question_for_copying = self._tokenize_for_copying(original_question_toks, original_question)
+        if compressed_ids is None:
+            if tokenized_question is not None:
+                question, question_for_copying = tokenized_question
+            else:
+                question, question_for_copying = self._tokenize_for_copying(original_question_toks, original_question)
+        else:
+            question, _ = self._tokenize_for_copying(compute_question_toks, compute_question)
+            _, question_for_copying = self._tokenize_for_copying(original_question_toks, original_question)
 
         # Debug output for lemmatization / tokenization check
-        print(f"[DEBUG] original_question={original_question}")
-        print(f"[DEBUG] question={question}")
-        print(f"[DEBUG] question_for_copying={question_for_copying}")
-        print(f"[DEBUG] use_meaning={self.use_meaning}, word_emb={type(self.word_emb).__name__}")
+        if os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes"): print(f"[DEBUG] original_question={original_question}")
+        if os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes"): print(f"[DEBUG] question={question}")
+        if os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes"): print(f"[DEBUG] question_for_copying={question_for_copying}")
+        if os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes"): print(f"[DEBUG] use_meaning={self.use_meaning}, word_emb={type(self.word_emb).__name__}")
 
         # 4. handle schema
         preproc_schema = self._preprocess_schema(schema)
@@ -202,7 +209,7 @@ class SpiderEncoderV2Preproc(abstract_preproc.AbstractPreproc):
                 preproc_schema.table_names,
                 word_emb=self.word_emb,
                 semantic_threshold=0.5,
-                verbose=True,
+                verbose=os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes"),
                 use_meaning=self.use_meaning
             )
             
@@ -216,7 +223,7 @@ class SpiderEncoderV2Preproc(abstract_preproc.AbstractPreproc):
 
         # 6. Calculate cell value linking (using compressed/raw data)
         cv_link = {}
-        if self.compute_cv_link:
+        if self.compute_cv_link and not skip_cv_link:
             cv_link = compute_cell_value_linking(question, schema)
             
             
@@ -260,7 +267,7 @@ class SpiderEncoderV2Preproc(abstract_preproc.AbstractPreproc):
                     # partitioned index
                     parts = indices_str.split(',')
                     if len(parts) != 2:
-                        print(f"[DEBUG] Format error. Skip non-standard matches: {indices_str}")
+                        if os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes"): print(f"[DEBUG] Format error. Skip non-standard matches: {indices_str}")
                         continue
                     
                     compressed_q_id = int(parts[0])
@@ -284,11 +291,15 @@ class SpiderEncoderV2Preproc(abstract_preproc.AbstractPreproc):
 
 
     def _preprocess_schema(self, schema):
-        if schema.db_id in self.preprocessed_schemas:
-            return self.preprocessed_schemas[schema.db_id]
+        key = json.dumps([schema.db_id, schema.orig], sort_keys=True, ensure_ascii=False)
+        if key in self.preprocessed_schemas:
+            return self.preprocessed_schemas[key]
         result = preprocess_schema_uncached(schema, self._tokenize,
                                             self.include_table_name_in_column, self.fix_issue_16_primary_keys)
-        self.preprocessed_schemas[schema.db_id] = result
+        # Bound metadata-only cache; no cell values are stored.
+        if len(self.preprocessed_schemas) >= 128:
+            self.preprocessed_schemas.pop(next(iter(self.preprocessed_schemas)))
+        self.preprocessed_schemas[key] = result
         return result
 
 

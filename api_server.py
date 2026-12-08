@@ -18,6 +18,9 @@ import os
 import sys
 import json
 import time
+import hashlib
+import subprocess
+from profile_timing import profile_stage, profile_values
 import traceback
 from pathlib import Path
 import numpy as np
@@ -43,6 +46,28 @@ def load_env():
                     os.environ[key.strip()] = value.strip()
 
 load_env()  # Load .env file
+DEBUG = os.getenv("DAIL_SQL_DEBUG", "0").lower() in ("1", "true", "yes")
+IMPLEMENTATION_VERSION = "iceis-final-v4"
+
+def _build_identity():
+    digest = hashlib.sha256()
+    files = [PROJECT_ROOT / "api_server.py", PROJECT_ROOT / "profile_timing.py"]
+    for folder in ("prompt", "utils", "test_validation", "llm"):
+        files.extend((PROJECT_ROOT / folder).rglob("*.py"))
+    for p in sorted(files):
+        digest.update(str(p.relative_to(PROJECT_ROOT)).replace("\\", "/").encode())
+        digest.update(p.read_bytes())
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, stderr=subprocess.DEVNULL, text=True).strip()
+    except (OSError, subprocess.SubprocessError):
+        revision = None
+    assets = {}
+    for name in ("dataset/spider/train_spider.json", "vector_cache/masked_embeddings_cache.npz"):
+        asset = PROJECT_ROOT / name
+        assets[name] = hashlib.sha256(asset.read_bytes()).hexdigest() if asset.is_file() else None
+    return {"version": IMPLEMENTATION_VERSION, "source_sha256": digest.hexdigest(), "git_commit": revision, "debug": DEBUG, "retrieval_assets_sha256": assets}
+
+BUILD_IDENTITY = _build_identity()
 
 from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -132,6 +157,7 @@ class HealthResponse(BaseModel):
     status: str
     timestamp: datetime
     version: str = "1.0.0"
+    build: Optional[Dict[str, Any]] = None
 
 class UploadDatabaseResponse(BaseModel):
     """Upload database response"""
@@ -147,6 +173,13 @@ class GeneratePromptRequest(BaseModel):
     database_id: Optional[str] = Field(default=None, description="Database ID")
     schema: Optional[Dict[str, Any]] = Field(default=None, description="Frontend extracted schema dictionary")
     cv_link: Optional[Dict[str, Any]] = Field(default=None, description="Frontend extracted cell-value linking (num_date_match/cell_match)")
+    use_cv_link: bool = Field(default=True, description="Enable database value linking")
+    validation_only: bool = Field(default=False, description="Zero-shot schema-only validation session")
+    store_session: bool = True
+    strict: bool = False
+    trace: bool = False
+    question_for_copying: Optional[List[str]] = None
+    normalized_tokens: Optional[List[str]] = None
     k_shot: Optional[int] = Field(default=3, description="Number of few-shot examples")
     user_fewshots: Optional[List[Dict[str, Any]]] = Field(default=None, description="User-provided local few-shot memory pool")
     user_fewshot_count: Optional[int] = Field(default=1, description="How many user few-shots to inject (default 1)")
@@ -172,6 +205,7 @@ class TokenizeResponse(BaseModel):
     success: bool
     question_for_copying: List[str]
     question_toks: Optional[List[str]] = None
+    normalized_tokens: Optional[List[str]] = None
     error: Optional[str] = None
 
 class TextEmbeddingRequest(BaseModel):
@@ -184,7 +218,8 @@ class TextEmbeddingResponse(BaseModel):
 
 class ValidateSQLRequest(BaseModel):
     """Request to validate a SQL string returned by Copilot"""
-    session_id: str = Field(..., description="Session ID from generate-prompt")
+    session_id: str = Field(default="", description="Session ID from generate-prompt")
+    initial_context: Optional[GeneratePromptRequest] = None
     sql: str = Field(..., description="SQL string to validate")
     schema: Optional[Dict[str, Any]] = Field(default=None, description="Optional frontend schema override")
     cv_link: Optional[Dict[str, Any]] = Field(default=None, description="Optional frontend cell-value linking override")
@@ -194,6 +229,7 @@ class ValidateSQLRequest(BaseModel):
 class ValidateSQLResponse(BaseModel):
     """Validation result; includes a refined prompt when validation fails and retries remain"""
     valid: bool
+    session_id: Optional[str] = None
     sql: str
     errors: List[str] = []
     # If invalid and retries remain, a corrective prompt is returned
@@ -232,7 +268,7 @@ class DAILSQLProcessor:
         self.repr_type = REPR_TYPE.OPENAI_DEMOSTRATION
         self.example_type = EXAMPLE_TYPE.QA  
         self.selector_type = SELECTOR_TYPE.MASKED_CACHED  # Use masked cached selector for EUCDISQUESTIONMASK performance
-        self.debug_enabled = os.getenv("DAIL_SQL_DEBUG", "1").lower() in ("1", "true", "yes")
+        self.debug_enabled = DEBUG
         self.user_fewshot_model_name = "sentence-transformers/all-mpnet-base-v2"
         self.user_fewshot_model = None
         
@@ -242,7 +278,7 @@ class DAILSQLProcessor:
     def _initialize_components(self):
         """Initialize DAIL-SQL components"""
         try:
-            print("🔄 Initializing DAIL-SQL components...")
+            if DEBUG: print("🔄 Initializing DAIL-SQL components...")
             
             # Initialize LLM client
             if self.openai_api_key:
@@ -250,7 +286,7 @@ class DAILSQLProcessor:
                 self.llm_initialized = True
             
             # Initialize data loader and preprocessor on demand
-            print("✅ DAIL-SQL component initialization complete")
+            if DEBUG: print("✅ DAIL-SQL component initialization complete")
             
         except Exception as e:
             print(f"❌ Component initialization failed: {str(e)}")
@@ -260,9 +296,9 @@ class DAILSQLProcessor:
         if not self.debug_enabled:
             return
         if payload is None:
-            print(f"🐞 [DEBUG] {message}")
+            if DEBUG: print(f"🐞 [DEBUG] {message}")
         else:
-            print(f"🐞 [DEBUG] {message} | {json.dumps(payload, ensure_ascii=False)}")
+            if DEBUG: print(f"🐞 [DEBUG] {message} | {json.dumps(payload, ensure_ascii=False)}")
 
     def _normalize_db_key(self, db_value: Optional[str]) -> str:
         if not db_value:
@@ -414,7 +450,7 @@ class DAILSQLProcessor:
     def _build_fallback_prompt(self, question: str, database_id: str, k_shot: int, schema_info: Dict, reason: str = "unspecified") -> Dict:
         """Fallback simple prompt when DAIL-SQL components fail"""
         if reason.startswith("schema-only mode"):
-            print("ℹ️ Using schema-only simple prompt")
+            if DEBUG: print("ℹ️ Using schema-only simple prompt")
         else:
             print("⚠️ Using fallback simple prompt")
         self._debug("Fallback prompt activated", {
@@ -710,19 +746,46 @@ class DAILSQLProcessor:
                 error=str(e)
             )
     
+    def _ensure_preprocessor(self):
+        # Initialize preprocessor on demand
+        if not self.preprocessor:
+            if DEBUG: print("🔄 Initializing DAIL-SQL preprocessor...")
+            # Use NLTK lemmatizer for schema linking tokenization and lemmatization.
+            # We keep semantic matching off (use_meaning=False) and don't rely on vector embeddings.
+            from utils.pretrained_embeddings import NLTKLemmatizer
+
+            word_emb = NLTKLemmatizer(lemmatize=True)
+            self.preprocessor = SpiderEncoderV2Preproc(
+                save_path=self.dataset_dir,
+                compute_sc_link=True,
+                compute_cv_link=True,
+                word_emb=word_emb,
+                use_meaning=False,
+            )
+
+        return self.preprocessor
+
+    @profile_stage("preprocess")
+    def _tokenize_question_only(self, question):
+        # No schema linking or DB access is needed to obtain the token sequence.
+        return self._ensure_preprocessor()._tokenize_for_copying(question.split(), question)
+
+    @profile_stage("preprocess")
     async def _run_preprocessing(
             self,
             question: str,
             database_id: str,
             schema_dict_override: Optional[Dict[str, Any]] = None,
             cv_link_override: Optional[Dict[str, Any]] = None,
-            question_for_copying_override: Optional[List[str]] = None
+            question_for_copying_override: Optional[List[str]] = None,
+            normalized_tokens_override: Optional[List[str]] = None,
+            use_cv_link: bool = True
         ) -> Dict:
         """Run genuine DAIL-SQL preprocessing and Schema linking"""
         try:
             # Initialize the data loader on demand
             if not self.data_loader:
-                print("🔄 Initialize the data loader...")
+                if DEBUG: print("🔄 Initialize the data loader...")
                 self.data_loader = load_data(
                     data_type="spider",
                     path_data=self.dataset_dir
@@ -731,30 +794,16 @@ class DAILSQLProcessor:
             # Get database schema information (Dict format)
             if schema_dict_override is not None:
                 schema_dict = schema_dict_override
-                print(f"🔄 Using schema provided by frontend (schema-only mode) for {database_id}")
+                if DEBUG: print(f"🔄 Using schema provided by frontend (schema-only mode) for {database_id}")
             else:
                 schema_dict = self._load_schema_info(database_id)
                 if not schema_dict:
                     raise Exception(f"did not found the schema information of {database_id}")
             
-            # Initialize preprocessor on demand  
-            if not self.preprocessor:
-                print("🔄 Initializing DAIL-SQL preprocessor...")
-                # Use NLTK lemmatizer for schema linking tokenization and lemmatization.
-                # We keep semantic matching off (use_meaning=False) and don't rely on vector embeddings.
-                from utils.pretrained_embeddings import NLTKLemmatizer
+            self._ensure_preprocessor()
 
-                word_emb = NLTKLemmatizer(lemmatize=True)
-                self.preprocessor = SpiderEncoderV2Preproc(
-                    save_path=self.dataset_dir,
-                    compute_sc_link=True,
-                    compute_cv_link=True,
-                    word_emb=word_emb,
-                    use_meaning=False,
-                )
-            
             # DAIl-SQL preprocess
-            print(f"🔄 运行Schema linking for {database_id}...")
+            if DEBUG: print(f"🔄 运行Schema linking for {database_id}...")
             try:
                 item = {
                     "question": question,
@@ -807,7 +856,9 @@ class DAILSQLProcessor:
                     db_path = os.path.join(self.custom_db_dir, f"{database_id}.sqlite")
                 
                 connection = None
-                if db_path and os.path.exists(db_path):
+                # A supplied dictionary (even empty) is authoritative. Do not
+                # perform redundant server-side CV-Link before overwriting it.
+                if use_cv_link and cv_link_override is None and db_path and os.path.exists(db_path):
                     try:
                         connection = sqlite3.connect(db_path)
                         connection.text_factory = lambda b: b.decode(errors="ignore")  
@@ -826,70 +877,80 @@ class DAILSQLProcessor:
                 )
                 
                 # 3. preprocess_item
-                preprocessed_data = self.preprocessor.preprocess_item(
-                    item=item,
-                    schema=schema,
-                    validation_info=None,
-                    section="test"
-                )
+                try:
+                    preprocessed_data = self.preprocessor.preprocess_item(
+                        item=item,
+                        schema=schema,
+                        validation_info=None,
+                        section="test",
+                        tokenized_question=(normalized_tokens_override, question_for_copying_override)
+                            if normalized_tokens_override and question_for_copying_override
+                            and len(normalized_tokens_override) == len(question_for_copying_override) else None,
+                        skip_cv_link=(not use_cv_link or cv_link_override is not None),
+                    )
+                finally:
+                    if connection is not None:
+                        connection.close()
                 
                 # 🔍 Debug: Output preprocessing results
-                print("\n🔍 === Preprocessing Debug Info ===")
-                print(f"📝 problem: {question}")
-                print(f"🗃️ database: {database_id}")
-                print(f"📊 preprocess data type: {type(preprocessed_data)}")
+                if DEBUG: print("\n🔍 === Preprocessing Debug Info ===")
+                if DEBUG: print(f"📝 problem: {question}")
+                if DEBUG: print(f"🗃️ database: {database_id}")
+                if DEBUG: print(f"📊 preprocess data type: {type(preprocessed_data)}")
                 if preprocessed_data:
-                    print(f"📋 Preprocessing data key: {list(preprocessed_data.keys())}")
+                    if DEBUG: print(f"📋 Preprocessing data key: {list(preprocessed_data.keys())}")
                     
                     if 'sc_link' in preprocessed_data:
                         sc_link = preprocessed_data['sc_link']
-                        print(f"🔗 Schema Linking result: {sc_link}")
+                        if DEBUG: print(f"🔗 Schema Linking result: {sc_link}")
                         if sc_link:
-                            print("  detailed Schema linking:")
+                            if DEBUG: print("  detailed Schema linking:")
                             for link_type, links in sc_link.items():
                                 if links:
-                                    print(f"    {link_type}: {links}")
+                                    if DEBUG: print(f"    {link_type}: {links}")
                      
                     if 'cv_link' in preprocessed_data:
                         cv_link = preprocessed_data['cv_link']
-                        print(f"📲 Result of cell Value Linking: {cv_link}")
+                        if DEBUG: print(f"📲 Result of cell Value Linking: {cv_link}")
                         if cv_link:
-                            print("  detailed Cell linking:")
+                            if DEBUG: print("  detailed Cell linking:")
                             for link_type, links in cv_link.items():
                                 if links:
-                                    print(f"    {link_type}: {links}")
+                                    if DEBUG: print(f"    {link_type}: {links}")
                     
                     if 'question_for_copying' in preprocessed_data:
                         tokens = preprocessed_data['question_for_copying']
-                        print(f"📝 token result ({len(tokens)} tokens): {tokens}")
+                        if DEBUG: print(f"📝 token result ({len(tokens)} tokens): {tokens}")
                     
                     # 显示表和列信息
                     if 'tables' in preprocessed_data:
-                        print(f"📊 table name: {preprocessed_data['tables']}")
+                        if DEBUG: print(f"📊 table name: {preprocessed_data['tables']}")
                     if 'columns' in preprocessed_data:
                         columns = preprocessed_data['columns'][:10] 
-                        print(f"📋 column name: {columns}")
+                        if DEBUG: print(f"📋 column name: {columns}")
                         
                 else:
                     print("⚠️ preprocessed data is empty")
-                print("🔍 === Preprocessing Debug End ===\n")
+                if DEBUG: print("🔍 === Preprocessing Debug End ===\n")
                 
             except Exception as prep_error:
                 print(f"⚠️ DAIL-SQL preprocessing failed: {prep_error}, using simplified version")
-                preprocessed_data = {}
+                preprocessed_data = {"_preprocessing_error": str(prep_error)}
             
             # Format the schema into text
             schema_text = self._format_schema_from_json(schema_dict)
             
             # 驱动命中前端 cv_link，避免后端值匹配失败导致空结果
-            if cv_link_override is not None:
+            if not use_cv_link:
+                preprocessed_data['cv_link'] = {'num_date_match': {}, 'cell_match': {}}
+            elif cv_link_override is not None:
                 preprocessed_data['cv_link'] = cv_link_override
-                print(f"📲 Overridden cell Value Linking from frontend (cv_link_override): {json.dumps(cv_link_override, ensure_ascii=False, indent=2)}")
+                if DEBUG: print(f"📲 Overridden cell Value Linking from frontend (cv_link_override): {json.dumps(cv_link_override, ensure_ascii=False, indent=2)}")
 
             # 如果前端传来了后端 token 化结果，直接使用它，保证 cv_link q_id 一致
             if question_for_copying_override is not None:
                 preprocessed_data['question_for_copying'] = question_for_copying_override
-                print(f"📝 Overridden question_for_copying from frontend: {question_for_copying_override}")
+                if DEBUG: print(f"📝 Overridden question_for_copying from frontend: {question_for_copying_override}")
 
             return {
                 "tables": schema_dict,
@@ -953,6 +1014,7 @@ class DAILSQLProcessor:
         
         return "\n".join(schema_lines)
     
+    @profile_stage("prompt_build")
     async def _build_prompt(
         self,
         question: str,
@@ -964,26 +1026,26 @@ class DAILSQLProcessor:
     ) -> Dict:
         """DAIL-SQL Prompt builder"""
         try:
-            print(f"🎯 [DEBUG] _build_prompt called with:")
-            print(f"  - k_shot: {k_shot}")
-            print(f"  - user_fewshot_count: {user_fewshot_count}")
-            print(f"  - user_fewshots provided: {user_fewshots is not None}")
+            if DEBUG: print(f"🎯 [DEBUG] _build_prompt called with:")
+            if DEBUG: print(f"  - k_shot: {k_shot}")
+            if DEBUG: print(f"  - user_fewshot_count: {user_fewshot_count}")
+            if DEBUG: print(f"  - user_fewshots provided: {user_fewshots is not None}")
             if user_fewshots:
-                print(f"  - user_fewshots length: {len(user_fewshots)}")
-            print(f"🔄 Build DAIL-SQL Prompt (k_shot={k_shot}, user_fewshot_count={user_fewshot_count})...")
+                if DEBUG: print(f"  - user_fewshots length: {len(user_fewshots)}")
+            if DEBUG: print(f"🔄 Build DAIL-SQL Prompt (k_shot={k_shot}, user_fewshot_count={user_fewshot_count})...")
             
             if k_shot > 0:
-                print(f"🔄 Prepare the few-shot selector: {self.selector_type}")
+                if DEBUG: print(f"🔄 Prepare the few-shot selector: {self.selector_type}")
                 if not self.data_loader:
-                    print("🔄 Initialize the data loader for the selector example...")
+                    if DEBUG: print("🔄 Initialize the data loader for the selector example...")
                     self.data_loader = load_data(
                         data_type="spider", 
                         path_data=self.dataset_dir
                     )
                 
-                print(f"✅ The data loader is ready. The few-shot selection will be automatically carried out during the prompt construction process.")
+                if DEBUG: print(f"✅ The data loader is ready. The few-shot selection will be automatically carried out during the prompt construction process.")
             
-            print("🔄 Construct a complete Prompt...")
+            if DEBUG: print("🔄 Construct a complete Prompt...")
             
             # 1. Create an instance of the Prompt class
             prompt_cls = prompt_factory(
@@ -1018,7 +1080,7 @@ class DAILSQLProcessor:
                         cols = table_columns.get(idx, [])
                         tables.append(SqliteTable(name=table_name, schema=cols, data=None, table_info={}))
 
-                    print(f"✅ Using frontend schema; built {len(tables)} tables from schema_info")
+                    if DEBUG: print(f"✅ Using frontend schema; built {len(tables)} tables from schema_info")
                 except Exception as e:
                     print(f"⚠️ Failed to build tables from frontend schema_info: {e}")
                     tables = []
@@ -1029,7 +1091,7 @@ class DAILSQLProcessor:
                     try:
                         # Use DAIL-SQL's get_tables method to get SqliteTable objects
                         tables = self.data_loader.get_tables(database_id)
-                        print(f"✅ Retrieved {len(tables)} tables from data_loader")
+                        if DEBUG: print(f"✅ Retrieved {len(tables)} tables from data_loader")
                     except Exception as e:
                         print(f"⚠️ Cannot get tables from data_loader: {e}")
                         tables = None
@@ -1039,7 +1101,7 @@ class DAILSQLProcessor:
                 db_path = self._get_db_path(database_id)
                 if db_path and os.path.exists(db_path):
                     tables = get_tables(db_path)
-                    print(f"✅ Retrieved {len(tables)} tables from database file")
+                    if DEBUG: print(f"✅ Retrieved {len(tables)} tables from database file")
                 else:
                     print(f"❌ The database file does not exist.: {db_path}")
                     tables = []
@@ -1065,7 +1127,7 @@ class DAILSQLProcessor:
                         cols = table_columns.get(idx, [])
                         tables.append(SqliteTable(name=table_name, schema=cols, data=None, table_info={}))
 
-                    print(f"✅ Built {len(tables)} tables from provided schema dict")
+                    if DEBUG: print(f"✅ Built {len(tables)} tables from provided schema dict")
                 except Exception as e:
                     print(f"⚠️ Failed to build tables from schema dict: {e}")
                     tables = []
@@ -1090,7 +1152,9 @@ class DAILSQLProcessor:
 
             # 🔒 Debug: Masked question from sc_link + cv_link
             try:
-                if target.get('question_for_copying') is not None and target.get('sc_link') is not None and target.get('cv_link') is not None:
+                if not DEBUG:
+                    pass
+                elif target.get('question_for_copying') is not None and target.get('sc_link') is not None and target.get('cv_link') is not None:
                     masked_list = mask_question_with_schema_linking([
                         {
                             'question_for_copying': target['question_for_copying'],
@@ -1099,8 +1163,8 @@ class DAILSQLProcessor:
                         }
                     ], mask_tag="<mask>", value_tag="<unk>")
                     masked_question = masked_list[0] if masked_list else None
-                    print("🔒 Masked question (frontend sc_link + cv_link):")
-                    print(masked_question)
+                    if DEBUG: print("🔒 Masked question (frontend sc_link + cv_link):")
+                    if DEBUG: print(masked_question)
                 else:
                     print("⚠️ Masked question not generated: missing question_for_copying/sc_link/cv_link")
             except Exception as e:
@@ -1118,26 +1182,26 @@ class DAILSQLProcessor:
             full_prompt = question_format["prompt"]
             
             # 🔍Debug: Display actually selected few-shot examples
-            print("\n🔍 === Few-Shot Example Debug Info ===")
-            print(f"🎯 Requested k_shot: {k_shot}")
-            print(f"🎯 Requested user_fewshot_count: {user_fewshot_count}")
+            if DEBUG: print("\n🔍 === Few-Shot Example Debug Info ===")
+            if DEBUG: print(f"🎯 Requested k_shot: {k_shot}")
+            if DEBUG: print(f"🎯 Requested user_fewshot_count: {user_fewshot_count}")
             selected_examples = []
             cache_examples = []
             if hasattr(prompt, 'selected_examples') and prompt.selected_examples:
                 cache_examples = prompt.selected_examples
-                print(f"✅ Selected {len(cache_examples)} few-shot examples from cache:")
+                if DEBUG: print(f"✅ Selected {len(cache_examples)} few-shot examples from cache:")
                 for i, example in enumerate(cache_examples):
-                    print(f"\n📚 Example {i+1}:")
-                    print(f"  🗃️ Database: {example.get('db_id', 'N/A')}")
-                    print(f"  ❓ Question: {example.get('question', 'N/A')}")
-                    print(f"  💾 SQL: {example.get('query', 'N/A')}")
+                    if DEBUG: print(f"\n📚 Example {i+1}:")
+                    if DEBUG: print(f"  🗃️ Database: {example.get('db_id', 'N/A')}")
+                    if DEBUG: print(f"  ❓ Question: {example.get('question', 'N/A')}")
+                    if DEBUG: print(f"  💾 SQL: {example.get('query', 'N/A')}")
                     if 'similarity' in example:
-                        print(f"  📊 Similarity: {example.get('similarity', 'N/A')}")
+                        if DEBUG: print(f"  📊 Similarity: {example.get('similarity', 'N/A')}")
             else:
-                print("⚠️ No selected examples found or attribute missing")
-                print(f"🔍 Has selected_examples attribute: {hasattr(prompt, 'selected_examples')}")
+                if DEBUG: print("Legacy selected_examples attribute absent")
+                if DEBUG: print(f"🔍 Has selected_examples attribute: {hasattr(prompt, 'selected_examples')}")
                 if hasattr(prompt, 'selected_examples'):
-                    print(f"🔍 selected_examples value: {getattr(prompt, 'selected_examples', None)}")
+                    if DEBUG: print(f"🔍 selected_examples value: {getattr(prompt, 'selected_examples', None)}")
 
             user_examples = self._select_user_fewshots(
                 question=question,
@@ -1145,31 +1209,31 @@ class DAILSQLProcessor:
                 user_fewshots=user_fewshots,
                 max_count=user_fewshot_count,
             )
-            print(f"🎯 [DEBUG] After _select_user_fewshots: got {len(user_examples)} user examples (requested max: {user_fewshot_count})")
+            if DEBUG: print(f"🎯 [DEBUG] After _select_user_fewshots: got {len(user_examples)} user examples (requested max: {user_fewshot_count})")
             
             if user_examples or cache_examples:
                 full_prompt = self._inject_user_fewshots_into_prompt(full_prompt, user_examples, cache_examples)
-                print(f"✅ Injected {len(user_examples)} user few-shot and {len(cache_examples)} general few-shot examples into prompt")
+                if DEBUG: print(f"✅ Injected {len(user_examples)} user few-shot and {len(cache_examples)} general few-shot examples into prompt")
 
             selected_examples = user_examples + cache_examples
                     
-            print(f"🔍 Question format fields: {list(question_format.keys())}")
-            print("🔍 === Few-Shot Debug End ===\n")
+            if DEBUG: print(f"🔍 Question format fields: {list(question_format.keys())}")
+            if DEBUG: print("🔍 === Few-Shot Debug End ===\n")
             
             # 🔍Debug: Display final prompt
-            print("🔍 === Final Prompt Debug ===")
-            print("📝 Complete Prompt Content:")
-            print("-" * 80)
-            print(full_prompt)
-            print("-" * 80)
-            print(f"✅ Prompt length: {len(full_prompt)} characters")
-            print("🔍 === Prompt Debug End ===\n")
+            if DEBUG: print("🔍 === Final Prompt Debug ===")
+            if DEBUG: print("📝 Complete Prompt Content:")
+            if DEBUG: print("-" * 80)
+            if DEBUG: print(full_prompt)
+            if DEBUG: print("-" * 80)
+            if DEBUG: print(f"✅ Prompt length: {len(full_prompt)} characters")
+            if DEBUG: print("🔍 === Prompt Debug End ===\n")
             
-            print(f"✅ Prompt built successfully - length: {len(full_prompt)} chars")
+            if DEBUG: print(f"✅ Prompt built successfully - length: {len(full_prompt)} chars")
             
             return {
                 "prompt": full_prompt,
-                "examples": selected_examples,
+                "examples": user_examples + question_format.get("selected_examples", []),
                 "schema": schema_info['schema_text'],
                 "repr_type": self.repr_type,
                 "example_type": self.example_type,
@@ -1180,12 +1244,12 @@ class DAILSQLProcessor:
         except Exception as e:
             import traceback
             print(f"❌ Prompt construction failed: {str(e)}")
-            print('--- Detailed anomaly tracking ---')
+            if DEBUG: print('--- Detailed anomaly tracking ---')
             traceback.print_exc()
             for var_name, var_val in list(locals().items()):
                 if var_val is None:
-                    print(f"[Debug] Variable '{var_name}' is NoneType")
-            print('--- Detailed anomaly tracking has been completed ---')
+                    if DEBUG: print(f"[Debug] Variable '{var_name}' is NoneType")
+            if DEBUG: print('--- Detailed anomaly tracking has been completed ---')
             return self._build_fallback_prompt(
                 question,
                 database_id,
@@ -1371,7 +1435,7 @@ class DAILSQLProcessor:
             if match:
                 sql_fragment = match.group(1).strip()
                 full_sql = self._normalize_sql_prefix(f"SELECT {sql_fragment}")
-                print(f"🔧 Automatically add the SELECT prefix: {full_sql}")
+                if DEBUG: print(f"🔧 Automatically add the SELECT prefix: {full_sql}")
                 return full_sql
 
         except Exception as e:
@@ -1460,6 +1524,15 @@ import uuid
 
 # Each entry: { "question": str, "database_id": str, "prompt": str }
 _session_store: Dict[str, Dict] = {}
+SESSION_TTL = 3600
+SESSION_LIMIT = 2048
+
+def _prune_sessions():
+    now = time.monotonic()
+    for key in [key for key, value in _session_store.items() if value["expires_at"] <= now]:
+        _session_store.pop(key, None)
+    while len(_session_store) >= SESSION_LIMIT:
+        _session_store.pop(next(iter(_session_store)))
 
 
 # ================================
@@ -1480,6 +1553,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def profile_backend_request(request, call_next):
+    if request.url.path not in {"/api/v1/tokenize", "/api/v1/generate-prompt", "/api/v1/validate-sql"}:
+        return await call_next(request)
+    values = {}
+    token = profile_values.set(values)
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+        values["server"] = (time.perf_counter() - start) * 1000
+        for key, value in values.items():
+            response.headers["X-Profile-" + key.replace("_", "-") + "-Ms"] = f"{value:.3f}"
+        return response
+    finally:
+        profile_values.reset(token)
+
+
 processor = None
 
 @app.on_event("startup")
@@ -1488,7 +1578,7 @@ async def startup_event():
     global processor
     try:
         processor = DAILSQLProcessor()
-        print("🚀 DAIL-SQL API service startup complete")
+        if DEBUG: print("🚀 DAIL-SQL API service startup complete")
     except Exception as e:
         print(f"❌ Service startup failed: {str(e)}")
         raise e
@@ -1508,19 +1598,10 @@ async def tokenize(request: TokenizeRequest):
     if not processor:
         raise HTTPException(status_code=503, detail="服务未就绪")
 
-    database_id = request.database_id or "frontend_db"
     try:
-        schema_info = await processor._run_preprocessing(
-            request.question,
-            database_id,
-            schema_dict_override=request.schema,
-            cv_link_override=None,
-            question_for_copying_override=None
-        )
-        preprocessed = schema_info.get('preprocessed', {})
-        qfc = preprocessed.get('question_for_copying', [])
-        q_toks = preprocessed.get('question_toks', [])
-        return TokenizeResponse(success=True, question_for_copying=qfc, question_toks=q_toks)
+        normalized, qfc = processor._tokenize_question_only(request.question)
+        return TokenizeResponse(success=True, question_for_copying=qfc,
+                                question_toks=request.question.split(), normalized_tokens=normalized)
     except Exception as e:
         return TokenizeResponse(success=False, question_for_copying=[], question_toks=[], error=str(e))
 
@@ -1559,23 +1640,37 @@ async def generate_prompt(request: GeneratePromptRequest):
         if request.schema is not None:
             schema_dict = processor._normalize_frontend_schema(request.schema, resolved_database_id)
 
-            # Run genuine DAIL-SQL pipeline using the provided schema
-            schema_info = await processor._run_preprocessing(
-                request.question,
-                resolved_database_id,
-                schema_dict_override=schema_dict,
-                cv_link_override=request.cv_link
-            )
+            # The current NumberSignPrompt uses only schema and question when
+            # zero-shot. The schema-only validator does not use linking data.
+            if request.validation_only:
+                if (request.use_cv_link or request.k_shot != 0 or request.user_fewshot_count != 0
+                        or processor.repr_type != REPR_TYPE.OPENAI_DEMOSTRATION):
+                    raise HTTPException(status_code=400, detail="validation_only requires zero-shot schema-only configuration")
+                schema_info = {
+                    "tables": schema_dict,
+                    "schema_text": processor._format_schema_from_json(schema_dict),
+                    "preprocessed": {},
+                }
+            else:
+                schema_info = await processor._run_preprocessing(
+                    request.question,
+                    resolved_database_id,
+                    schema_dict_override=schema_dict,
+                    cv_link_override=request.cv_link,
+                    question_for_copying_override=request.question_for_copying,
+                    normalized_tokens_override=request.normalized_tokens,
+                    use_cv_link=request.use_cv_link,
+                )
 
             k_shot = request.k_shot if request.k_shot is not None else 3
             user_fewshot_count = request.user_fewshot_count if request.user_fewshot_count is not None else 1
             
-            print(f"🎯 [DEBUG] /generate-prompt parameters received:")
-            print(f"  - k_shot: {request.k_shot} (after default: {k_shot})")
-            print(f"  - user_fewshot_count: {request.user_fewshot_count} (after default: {user_fewshot_count})")
-            print(f"  - user_fewshots provided: {request.user_fewshots is not None and len(request.user_fewshots) > 0}")
+            if DEBUG: print(f"🎯 [DEBUG] /generate-prompt parameters received:")
+            if DEBUG: print(f"  - k_shot: {request.k_shot} (after default: {k_shot})")
+            if DEBUG: print(f"  - user_fewshot_count: {request.user_fewshot_count} (after default: {user_fewshot_count})")
+            if DEBUG: print(f"  - user_fewshots provided: {request.user_fewshots is not None and len(request.user_fewshots) > 0}")
             if request.user_fewshots:
-                print(f"  - user_fewshots count: {len(request.user_fewshots)}")
+                if DEBUG: print(f"  - user_fewshots count: {len(request.user_fewshots)}")
             
             prompt_info = await processor._build_prompt(
                 request.question,
@@ -1594,6 +1689,8 @@ async def generate_prompt(request: GeneratePromptRequest):
             })
         else:
             # Legacy flow: server reads sqlite by database_id.
+            if request.validation_only or not request.use_cv_link:
+                raise HTTPException(status_code=400, detail="Schema required when CV-Link is disabled")
             if not request.database_id:
                 raise HTTPException(status_code=400, detail="database_id is required when schema is not provided")
             db_path = processor._get_db_path(request.database_id)
@@ -1617,22 +1714,37 @@ async def generate_prompt(request: GeneratePromptRequest):
                 "schema_table_count": len(schema_info.get("tables", {}).get("table_names_original", []))
             })
 
+        preprocessed = schema_info.get("preprocessed", {})
+        fallback = prompt_info.get("debug", {}).get("fallback_reason")
+        if request.strict:
+            if fallback or preprocessed.get("_preprocessing_error"):
+                raise HTTPException(status_code=422, detail=fallback or preprocessed["_preprocessing_error"])
+            if k_shot > 0 and not request.validation_only and (
+                not preprocessed.get("question_for_copying") or
+                any(preprocessed.get(key) is None for key in ("sc_link", "cv_link"))
+            ):
+                raise HTTPException(status_code=422, detail="Missing runtime linking fields")
         prompt_text = prompt_info["prompt"]
-        session_id = str(uuid.uuid4())
+        session_id = str(uuid.uuid4()) if request.store_session else ""
+        debug_info["fallback_reason"] = fallback or preprocessed.get("_preprocessing_error")
+        if request.trace:
+            debug_info["linking"] = {key: preprocessed.get(key) for key in ("question_for_copying", "sc_link", "cv_link")}
 
         debug_info["selected_examples"] = prompt_info.get("examples", [])
         debug_info["selected_examples_count"] = len(prompt_info.get("examples", []))
 
         # Persist session state so validate-sql can locate context later
-        _session_store[session_id] = {
-            "question": request.question,
-            "database_id": resolved_database_id,
-            "original_prompt": prompt_text,
-            "current_prompt": prompt_text,
-            "schema_dict": schema_info.get("tables"),
-            "schema_only_mode": request.schema is not None,
-            "debug_info": debug_info,
-        }
+        if request.store_session:
+            _prune_sessions()
+            _session_store[session_id] = {
+                "question": request.question,
+                "database_id": resolved_database_id,
+                "original_prompt": prompt_text,
+                "current_prompt": prompt_text,
+                "schema_dict": schema_info.get("tables"),
+                "schema_only_mode": request.schema is not None,
+                "expires_at": time.monotonic() + SESSION_TTL,
+            }
 
         return GeneratePromptResponse(
             success=True,
@@ -1671,9 +1783,21 @@ async def validate_sql(request: ValidateSQLRequest):
     if not processor:
         raise HTTPException(status_code=503, detail="Service not ready")
 
+    _prune_sessions()
     session = _session_store.get(request.session_id)
-    if not session:
+    lazy_context = request.initial_context if not request.session_id else None
+    if session is None and lazy_context is not None:
+        if (request.attempt != 1 or not lazy_context.validation_only or lazy_context.use_cv_link
+                or lazy_context.k_shot != 0 or lazy_context.user_fewshot_count != 0
+                or lazy_context.schema is None or processor.repr_type != REPR_TYPE.OPENAI_DEMOSTRATION):
+            raise HTTPException(status_code=400, detail="Invalid lightweight validation context")
+        database_id = lazy_context.database_id or "frontend_db"
+        session = {"database_id": database_id, "schema_only_mode": True,
+                   "schema_dict": processor._normalize_frontend_schema(lazy_context.schema, database_id)}
+    if session is None:
         raise HTTPException(status_code=404, detail=f"Session '{request.session_id}' not found or expired")
+    if request.session_id:
+        session["expires_at"] = time.monotonic() + SESSION_TTL
 
     database_id = session["database_id"]
     attempts_remaining = max(0, request.max_attempts - request.attempt)
@@ -1730,6 +1854,14 @@ async def validate_sql(request: ValidateSQLRequest):
             # Build a corrective prompt if retries remain
             next_prompt = None
             if attempts_remaining > 0:
+                if lazy_context is not None:
+                    # Only build the same zero-shot correction context if validation actually fails.
+                    lazy_context.store_session = True
+                    generated = await generate_prompt(lazy_context)
+                    if not generated.success or not generated.session_id:
+                        raise RuntimeError(generated.error or "Cannot initialize correction session")
+                    request.session_id = generated.session_id
+                    session = _session_store[request.session_id]
                 next_prompt = processor._build_retry_prompt(
                     session["current_prompt"], request.sql, errors
                 )
@@ -1741,6 +1873,7 @@ async def validate_sql(request: ValidateSQLRequest):
 
             return ValidateSQLResponse(
                 valid=False,
+                session_id=request.session_id or None,
                 sql=request.sql,
                 errors=errors,
                 next_prompt=next_prompt,
@@ -1778,7 +1911,7 @@ Return:
 - Upload results and database information
     """
     try:
-        print(f"🔄 uploading database: {database_id}")
+        if DEBUG: print(f"🔄 uploading database: {database_id}")
         
         if not database_id.replace('_', '').isalnum():
             return UploadDatabaseResponse(
@@ -1837,7 +1970,7 @@ Return:
             with open(processor.custom_tables_file, 'w', encoding='utf-8') as f:
                 json.dump(custom_tables, f, indent=2, ensure_ascii=False)
             
-            print(f"✅ database {database_id} upload successfully")
+            if DEBUG: print(f"✅ database {database_id} upload successfully")
             
             return UploadDatabaseResponse(
                 success=True,
@@ -1879,7 +2012,8 @@ async def health_check():
     """Health check"""
     return HealthResponse(
         status="healthy",
-        timestamp=datetime.now()
+        timestamp=datetime.now(),
+        build=BUILD_IDENTITY
     )
 
 if __name__ == "__main__":

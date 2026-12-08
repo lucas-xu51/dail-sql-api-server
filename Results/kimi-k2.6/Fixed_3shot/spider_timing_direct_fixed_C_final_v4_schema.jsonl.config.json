@@ -1,0 +1,68 @@
+{
+  "format_version": 10,
+  "implementation_version": "iceis-final-v4",
+  "extension_build": {
+    "version": "iceis-final-v4",
+    "compiled_sha256": "37ce484ecc61060cf2a32aee4cf65e6482502fc3a4a25b10bc785ce5ca5e0dc3",
+    "git_commit": "908ee7fc1358f9d679516ba35b2b483ad17babc0",
+    "debug": false
+  },
+  "backend_build": null,
+  "processing_only": false,
+  "database_filter": null,
+  "run_label": null,
+  "profiling_version": 1,
+  "processing_optimization_version": 4,
+  "use_cv_link": false,
+  "linking_mode": "schema",
+  "cv_strategy": null,
+  "sql_normalization_version": 1,
+  "prompt_log_format": 1,
+  "use_server": false,
+  "use_dail_prompt": false,
+  "use_rule_validation": false,
+  "generation_mode": "direct_fixed",
+  "direct_prompt_version": 3,
+  "fixed_example_set": "C",
+  "fixed_examples": [
+    {
+      "index": 3346,
+      "db_id": "sports_competition",
+      "question": "What are the different years for all competitions that are not of type equal to tournament?",
+      "sql": "SELECT DISTINCT YEAR FROM competition WHERE Competition_type != \"Tournament\""
+    },
+    {
+      "index": 4260,
+      "db_id": "club_1",
+      "question": "Who are the members of the club named \"Hopkins Student Enterprises\"? Show the last name.",
+      "sql": "SELECT t3.lname FROM club AS t1 JOIN member_of_club AS t2 ON t1.clubid  =  t2.clubid JOIN student AS t3 ON t2.stuid  =  t3.stuid WHERE t1.clubname  =  \"Hopkins Student Enterprises\""
+    },
+    {
+      "index": 4439,
+      "db_id": "network_2",
+      "question": "What is the name and age of every male? Order the results by age.",
+      "sql": "SELECT name FROM Person WHERE gender  =  'male' ORDER BY age"
+    }
+  ],
+  "dataset_sha256": "30d64a3fccde493226df79687aed9e4a1c0129525baf44f29c0573d914d758a4",
+  "database_root": "c:\\tmp\\NL2SQL\\dail-sql-api-server\\dataset\\spider\\database",
+  "ai_provider": "kimi",
+  "model_id": "kimi-k2.6",
+  "kimi_base_url": "https://api.moonshot.ai/v1",
+  "kimi_thinking": "disabled",
+  "kimi_reasoning_effort": null,
+  "kimi_request_options": {
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "kimi_timeout_ms": 180000,
+  "kimi_http_retries": 0,
+  "history_few_shots": 0,
+  "general_few_shots": 3,
+  "few_shot_pool_sha256": null,
+  "backend_url": null,
+  "max_attempts": 1,
+  "ablation_notes": null,
+  "timing_scope": "schema loading through final SQL; includes rule validation and retries iff enabled; excludes file writes"
+}

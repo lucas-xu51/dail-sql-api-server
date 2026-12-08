@@ -1,0 +1,25 @@
+
+================ LLM PROMPTS ================
+Index: 0
+Database: concert_singer
+Mode: direct
+Question: How many singers do we have?
+Started at: 2026-12-01T02:48:03.159Z
+Finished at: 2026-12-01T02:48:03.837Z
+Status: error
+Error: Kimi API 401: Invalid Authentication
+
+Stage: direct, attempt: 1
+Model: kimi-k2.6
+--- BEGIN PROMPT ---
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### How many singers do we have?
+SELECT
+--- END PROMPT ---

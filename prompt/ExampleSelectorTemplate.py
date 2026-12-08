@@ -3,6 +3,7 @@ import random
 import os
 import json
 from pathlib import Path
+from profile_timing import profile_stage, profile_block
 from functools import lru_cache
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -631,41 +632,38 @@ class MaskedCachedExampleSelector(object):
         print("Warning: Missing runtime schema linking fields for masking; fallback to original question")
         return question
 
-    def get_examples(self, target, num_example, cross_domain=False):
-        # Apply mask processing to target question
+    @profile_stage("retrieval")
+    def iter_examples(self, target, num_example, cross_domain=False):
         target_masked_question = self._get_masked_question(target)
-        target_embedding = self.bert_model.encode([target_masked_question])
-        
-        # Calculate Euclidean distance with cached masked embeddings
+        with profile_block("embedding"):
+            target_embedding = self.bert_model.encode([target_masked_question])
         from sklearn.metrics.pairwise import euclidean_distances
-        distances = np.squeeze(euclidean_distances(target_embedding, self.train_embeddings)).tolist()
-        pairs = [(distance, index) for distance, index in zip(distances, range(len(distances)))]
-        
-        pairs_sorted = sorted(pairs, key=lambda x: x[0])  # Sort by distance (ascending)
-        top_pairs = list()
-        
-        for d, cache_index in pairs_sorted:
-            # Map cache index to original training data index
-            train_index = self.valid_indices[cache_index]
-            similar_db_id = self.train_json[train_index]["db_id"]
-            
-            if cross_domain and similar_db_id == target["db_id"]:
-                continue
-            if self.train_json[train_index]["question"] == target["question"]:
-                continue
-            
-            top_pairs.append((train_index, d))
-            if len(top_pairs) >= num_example:
-                break
-        
-        examples = []
-        for index, _distance in top_pairs:
-            example = dict(self.train_json[index])
-            example.setdefault("query_skeleton", "")
-            example.setdefault("question_pattern", "")
-            examples.append(example)
-        return examples
-    
+        distances = euclidean_distances(target_embedding, self.train_embeddings).reshape(-1)
+        # Stable sort preserves the original cache-index tie order.
+        indices = np.argsort(distances, kind="stable")
+        # Return a lazy iterator, so profiling includes embedding and sorting, but
+        # no unnecessary copying of the remaining candidate dictionaries.
+        def candidates():
+            emitted = 0
+            for cache_index in indices:
+                if emitted >= num_example:
+                    break
+                train_index = self.valid_indices[int(cache_index)]
+                source = self.train_json[train_index]
+                if cross_domain and source["db_id"] == target["db_id"]:
+                    continue
+                if source["question"] == target["question"]:
+                    continue
+                example = dict(source)
+                example.setdefault("query_skeleton", "")
+                example.setdefault("question_pattern", "")
+                emitted += 1
+                yield example
+        return candidates()
+
+    def get_examples(self, target, num_example, cross_domain=False):
+        return list(self.iter_examples(target, num_example, cross_domain))
+
     def domain_mask(self, candidates: list, db_id):
         """兼容性方法"""
         return candidates

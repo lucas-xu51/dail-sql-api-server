@@ -46,9 +46,12 @@ class BasicICLPrompt(object):
         prompt_target = self.format_target(target)
         sum_tokens = count_tokens(prompt_target, tokenizer=self.tokenizer)
         
+        selected_examples = []
         if self.NUM_EXAMPLE != 0:
             # example questions
-            examples = self.get_examples(target, self.NUM_EXAMPLE * scope_factor, cross_domain=cross_domain)
+            # Lazy materialization for the masked cached selector; retain the same candidate limit.
+            get_candidates = getattr(self, "iter_examples", self.get_examples)
+            examples = get_candidates(target, self.NUM_EXAMPLE * scope_factor, cross_domain=cross_domain)
             prompt_example = list()
             question = target["question"]
             example_prefix = self.get_example_prefix()
@@ -93,5 +96,6 @@ class BasicICLPrompt(object):
             "prompt": prompt,
             "response": response_clean, 
             "n_examples": n_valid_example,
+            "selected_examples": selected_examples,
             "db_id": target["db_id"]
         }

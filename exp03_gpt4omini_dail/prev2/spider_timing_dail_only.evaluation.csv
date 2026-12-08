@@ -1,0 +1,7 @@
+﻿index,db_id,question,hardness,status,correct,total_ms,llm_ms,other_ms,gold_sql,predicted_sql,error
+0,concert_singer,How many singers do we have?,easy,correct,1,8832.674,734.096,8098.578000000001,SELECT count(*) FROM singer,SELECT count(*) FROM singer,
+1,concert_singer,What is the total number of singers?,easy,correct,1,653.113,421.591,231.52200000000005,SELECT count(*) FROM singer,SELECT count(*) FROM singer;,
+2,concert_singer,"Show name, country, age for all singers ordered by age from the oldest to the youngest.",medium,correct,1,763.089,425.861,337.22800000000007,"SELECT name ,  country ,  age FROM singer ORDER BY age DESC","SELECT Name, Country, Age FROM singer ORDER BY Age DESC",
+3,concert_singer,"What are the names, countries, and ages for every singer in descending order of age?",medium,correct,1,874.074,557.925,316.149,"SELECT name ,  country ,  age FROM singer ORDER BY age DESC","SELECT Name, Country, Age FROM singer ORDER BY Age DESC",
+4,concert_singer,"What is the average, minimum, and maximum age of all singers from France?",medium,correct,1,798.843,481.367,317.47599999999994,"SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'","SELECT AVG(Age), MIN(Age), MAX(Age) FROM singer WHERE Country = 'France'",
+5,concert_singer,"What is the average, minimum, and maximum age for all French singers?",medium,correct,1,899.703,623.062,276.64099999999996,"SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'","SELECT avg(Age), min(Age), max(Age) FROM singer WHERE Country = 'France'",

@@ -1,0 +1,56 @@
+{
+  "format_version": 10,
+  "implementation_version": "iceis-final-v4",
+  "extension_build": {
+    "version": "iceis-final-v4",
+    "compiled_sha256": "37ce484ecc61060cf2a32aee4cf65e6482502fc3a4a25b10bc785ce5ca5e0dc3",
+    "git_commit": "908ee7fc1358f9d679516ba35b2b483ad17babc0",
+    "debug": false
+  },
+  "backend_build": {
+    "version": "iceis-final-v4",
+    "source_sha256": "f1eede4147fe933239961caa91ae95d69cff39ba0cd8034bc3ab540f6d61344f",
+    "git_commit": "bc61f6d1b93c8e2e73c4e3591fe20bc517455f85",
+    "debug": false,
+    "retrieval_assets_sha256": {
+      "dataset/spider/train_spider.json": "35ff4642bf5427804643cb7e4040090f84723de6a7fc3ecc70500a9fe3779b8f",
+      "vector_cache/masked_embeddings_cache.npz": "91268f2134ac04a5f7cb249d64bdf16c95efd6ecf4dbd35755a8bae4b55fedcd"
+    }
+  },
+  "processing_only": false,
+  "database_filter": null,
+  "run_label": null,
+  "profiling_version": 1,
+  "processing_optimization_version": 4,
+  "use_cv_link": false,
+  "linking_mode": "schema",
+  "cv_strategy": null,
+  "sql_normalization_version": 1,
+  "prompt_log_format": 1,
+  "use_server": true,
+  "use_dail_prompt": true,
+  "use_rule_validation": true,
+  "generation_mode": "full",
+  "direct_prompt_version": null,
+  "dataset_sha256": "30d64a3fccde493226df79687aed9e4a1c0129525baf44f29c0573d914d758a4",
+  "database_root": "c:\\tmp\\NL2SQL\\dail-sql-api-server\\dataset\\spider\\database",
+  "ai_provider": "kimi",
+  "model_id": "kimi-k2.6",
+  "kimi_base_url": "https://api.moonshot.ai/v1",
+  "kimi_thinking": "disabled",
+  "kimi_reasoning_effort": null,
+  "kimi_request_options": {
+    "thinking": {
+      "type": "disabled"
+    }
+  },
+  "kimi_timeout_ms": 180000,
+  "kimi_http_retries": 0,
+  "history_few_shots": 0,
+  "general_few_shots": 3,
+  "few_shot_pool_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "backend_url": "http://localhost:8000",
+  "max_attempts": 3,
+  "ablation_notes": null,
+  "timing_scope": "schema loading through final SQL; includes rule validation and retries iff enabled; excludes file writes"
+}

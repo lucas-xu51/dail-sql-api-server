@@ -1,0 +1,120 @@
+
+================ LLM PROMPTS ================
+Index: 0
+Database: concert_singer
+Mode: direct
+Question: How many singers do we have?
+Started at: 2026-11-25T20:28:54.844Z
+Finished at: 2026-11-25T20:28:55.584Z
+Status: completed
+
+Stage: direct, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### How many singers do we have?
+SELECT
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 1
+Database: concert_singer
+Mode: direct
+Question: What is the total number of singers?
+Started at: 2026-11-25T20:28:55.587Z
+Finished at: 2026-11-25T20:28:56.199Z
+Status: completed
+
+Stage: direct, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What is the total number of singers?
+SELECT
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 2
+Database: concert_singer
+Mode: direct
+Question: Show name, country, age for all singers ordered by age from the oldest to the youngest.
+Started at: 2026-11-25T20:28:56.202Z
+Finished at: 2026-11-25T20:28:56.748Z
+Status: completed
+
+Stage: direct, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### Show name, country, age for all singers ordered by age from the oldest to the youngest.
+SELECT
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 3
+Database: concert_singer
+Mode: direct
+Question: What are the names, countries, and ages for every singer in descending order of age?
+Started at: 2026-11-25T20:28:56.753Z
+Finished at: 2026-11-25T20:28:57.356Z
+Status: completed
+
+Stage: direct, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What are the names, countries, and ages for every singer in descending order of age?
+SELECT
+--- END PROMPT ---
+
+================ LLM PROMPTS ================
+Index: 4
+Database: concert_singer
+Mode: direct
+Question: What is the average, minimum, and maximum age of all singers from France?
+Started at: 2026-11-25T20:28:57.359Z
+Finished at: 2026-11-25T20:28:58.294Z
+Status: completed
+
+Stage: direct, attempt: 1
+Model: gpt-4o-mini
+--- BEGIN PROMPT ---
+### Complete sqlite SQL query only and with no explanation
+### SQLite SQL tables, with their properties:
+#
+# stadium(Stadium_ID, Location, Name, Capacity, Highest, Lowest, Average)
+# singer(Singer_ID, Name, Country, Song_Name, Song_release_year, Age, Is_male)
+# concert(concert_ID, concert_Name, Theme, Stadium_ID, Year)
+# singer_in_concert(concert_ID, Singer_ID)
+#
+### What is the average, minimum, and maximum age of all singers from France?
+SELECT
+--- END PROMPT ---

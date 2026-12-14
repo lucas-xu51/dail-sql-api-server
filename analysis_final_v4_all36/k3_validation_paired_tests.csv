@@ -1,0 +1,5 @@
+﻿model,configuration,family,comparison,n,baseline_ex_pct,candidate_ex_pct,delta_pp,ci95_question_low_pp,ci95_question_high_pp,ci95_database_low_pp,ci95_database_high_pp,database_clusters,both_correct,both_incorrect,improved,regressed,discordant,mcnemar_p,holm_all_p
+kimi-k3,Rules,within_run_validation,kimi-k3: Rules final vs initial,1034,81.0444874275,81.6247582205,0.580270793037,0,1.16054158607,-0.104945630277,1.32562391154,20,836,188,8,2,10,0.109375,0.328125
+kimi-k3,Full-S,within_run_validation,kimi-k3: Full-S final vs initial,1034,84.2359767892,84.912959381,0.676982591876,0.193423597679,1.16054158607,0,1.89361581621,20,871,156,7,0,7,0.015625,0.0625
+kimi-k3,Full-N,within_run_validation,kimi-k3: Full-N final vs initial,1034,82.9787234043,83.3655705996,0.386847195358,-0.193423597679,0.967117988395,-0.588252615534,1.67910447761,20,855,169,7,3,10,0.34375,0.6875
+kimi-k3,Full-CV,within_run_validation,kimi-k3: Full-CV final vs initial,1034,83.6557059961,83.8491295938,0.193423597679,-0.290135396518,0.676982591876,-0.200400801603,0.536672629696,20,863,165,4,2,6,0.6875,0.6875

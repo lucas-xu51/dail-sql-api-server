@@ -1,0 +1,7 @@
+﻿file,linking_mode,cv_strategy,rows,timed_n,n,cv_mean_ms,cv_median_ms,cv_p95_ms,cv_sum_ms,total_mean_ms,total_p95_ms
+C:\tmp\NL2SQL\dail-sql-api-server\result_processing\spider_timing_dail_only_final_v4_full_column_processing_all_run1.jsonl,full,column,1034,1029,1029,197.478414966,7.525,2327.9472,203205.289,255.150290573,2384.1358
+C:\tmp\NL2SQL\dail-sql-api-server\result_processing\spider_timing_dail_only_final_v4_full_exists_processing_all_run1.jsonl,full,exists,1034,1029,1029,249.254793003,9.485,2824.6752,256483.182,307.278308066,2882.6418
+C:\tmp\NL2SQL\dail-sql-api-server\result_processing\spider_timing_dail_only_final_v4_full_table_processing_all_run1.jsonl,full,table,1034,1029,1029,186.049029155,6.039,2133.3122,191444.451,245.948369291,2191.9302
+C:\tmp\NL2SQL\dail-sql-api-server\result_processing\spider_timing_dail_only_final_v4_numeric_processing_all_run1.jsonl,numeric,,1034,1029,1029,0.0422711370262,0.032,0.0586,43.497,59.7082682216,77.1498
+C:\tmp\NL2SQL\dail-sql-api-server\result_processing\spider_timing_dail_only_final_v4_schema_processing_all_run1.jsonl,schema,,1034,1029,1029,0,0,0,0,56.618393586,74.1456
+C:\tmp\NL2SQL\dail-sql-api-server\result_processing\spider_timing_final_v4_full_exists_processing_all_run1.jsonl,full,exists,1034,1029,1029,236.236575316,9.479,2594.0448,243087.436,310.411719145,2669.5124

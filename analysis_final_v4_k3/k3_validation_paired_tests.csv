@@ -1,0 +1,2 @@
+﻿model,configuration,family,comparison,n,baseline_ex_pct,candidate_ex_pct,delta_pp,ci95_question_low_pp,ci95_question_high_pp,ci95_database_low_pp,ci95_database_high_pp,database_clusters,both_correct,both_incorrect,improved,regressed,discordant,mcnemar_p,holm_all_p
+kimi-k3,Full-N,within_run_validation,kimi-k3: Full-N final vs initial,1034,82.9787234043,83.3655705996,0.386847195358,-0.193423597679,0.967117988395,-0.588252615534,1.67910447761,20,855,169,7,3,10,0.34375,0.34375

@@ -1,0 +1,4 @@
+﻿linking_strategy,configurations,question_evaluations,correct,pooled_ex_pct,mean_run_ex_pct,mean_run_nonllm_ms,mean_run_cv_link_ms,mean_run_warm_total_ms,scan_strategies,matched_model_pipeline_pairs
+S,6,6204,5076,81.8181818182,81.8181818182,75.0949889861,0,2374.42068967,none:6,gpt-4o-mini:DAIL;gpt-4o-mini:Full;kimi-k2.6:DAIL;kimi-k2.6:Full;kimi-k3:DAIL;kimi-k3:Full
+N,6,6204,5075,81.802063185,81.802063185,77.3973372206,0.0454322967282,2702.86286848,none:6,gpt-4o-mini:DAIL;gpt-4o-mini:Full;kimi-k2.6:DAIL;kimi-k2.6:Full;kimi-k3:DAIL;kimi-k3:Full
+CV,6,6204,5076,81.8181818182,81.8181818182,290.496801911,215.486180272,2883.72117557,exists:1;table:5,gpt-4o-mini:DAIL;gpt-4o-mini:Full;kimi-k2.6:DAIL;kimi-k2.6:Full;kimi-k3:DAIL;kimi-k3:Full

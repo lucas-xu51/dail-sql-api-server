@@ -1,0 +1,2 @@
+﻿family,comparison,n,baseline_ex_pct,candidate_ex_pct,delta_pp,ci95_question_low_pp,ci95_question_high_pp,ci95_database_low_pp,ci95_database_high_pp,database_clusters,both_correct,both_incorrect,improved,regressed,discordant,mcnemar_p,excluded_n,holm_sensitivity_p
+model,kimi-k3 Fixed-A vs kimi-k2.6 Fixed-A [exclude generation failures],1033,84.2207163601,83.155856728,-1.06485963214,-3.00096805421,0.871248789932,-2.97771370217,0.727453973099,20,816,120,43,54,97,0.309933534239,1,0.309933534239

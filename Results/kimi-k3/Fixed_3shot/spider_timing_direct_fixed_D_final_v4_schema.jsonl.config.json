@@ -1,0 +1,66 @@
+{
+  "format_version": 10,
+  "implementation_version": "iceis-final-v4",
+  "extension_build": {
+    "version": "iceis-final-v4",
+    "compiled_sha256": "37ce484ecc61060cf2a32aee4cf65e6482502fc3a4a25b10bc785ce5ca5e0dc3",
+    "git_commit": "b8af1d77b70e5b8ef0285c31e7df0dc0def38ceb",
+    "debug": false
+  },
+  "backend_build": null,
+  "processing_only": false,
+  "database_filter": null,
+  "run_label": null,
+  "profiling_version": 1,
+  "processing_optimization_version": 4,
+  "use_cv_link": false,
+  "linking_mode": "schema",
+  "cv_strategy": null,
+  "sql_normalization_version": 1,
+  "prompt_log_format": 1,
+  "use_server": false,
+  "use_dail_prompt": false,
+  "use_rule_validation": false,
+  "generation_mode": "direct_fixed",
+  "direct_prompt_version": 3,
+  "fixed_example_set": "D",
+  "fixed_examples": [
+    {
+      "index": 2227,
+      "db_id": "formula_1",
+      "question": "Find the id, forename and number of races of all drivers who have at least participated in two races?",
+      "sql": "SELECT T1.driverid ,  T1.forename ,  count(*) FROM drivers AS T1 JOIN results AS T2 ON T1.driverid = T2.driverid JOIN races AS T3 ON T2.raceid = T3.raceid GROUP BY T1.driverid HAVING count(*)  >=  2"
+    },
+    {
+      "index": 3421,
+      "db_id": "hr_1",
+      "question": "what is the phone number of employees whose salary is in the range of 8000 and 12000?",
+      "sql": "SELECT phone_number FROM employees WHERE salary BETWEEN 8000 AND 12000"
+    },
+    {
+      "index": 3997,
+      "db_id": "hospital_1",
+      "question": "What are the distinct names of nurses on call?",
+      "sql": "SELECT DISTINCT T1.name FROM nurse AS T1 JOIN on_call AS T2 ON T1.EmployeeID  =  T2.nurse"
+    }
+  ],
+  "dataset_sha256": "30d64a3fccde493226df79687aed9e4a1c0129525baf44f29c0573d914d758a4",
+  "database_root": "c:\\tmp\\NL2SQL\\dail-sql-api-server\\dataset\\spider\\database",
+  "ai_provider": "kimi",
+  "model_id": "kimi-k3",
+  "kimi_base_url": "https://api.moonshot.ai/v1",
+  "kimi_thinking": null,
+  "kimi_reasoning_effort": "low",
+  "kimi_request_options": {
+    "reasoning_effort": "low"
+  },
+  "kimi_timeout_ms": 180000,
+  "kimi_http_retries": 0,
+  "history_few_shots": 0,
+  "general_few_shots": 3,
+  "few_shot_pool_sha256": null,
+  "backend_url": null,
+  "max_attempts": 1,
+  "ablation_notes": null,
+  "timing_scope": "schema loading through final SQL; includes rule validation and retries iff enabled; excludes file writes"
+}

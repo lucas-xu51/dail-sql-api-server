@@ -1,0 +1,2 @@
+﻿model,configuration,index,db_id,classification,error
+kimi-k2.6,Fixed-A,731,world_1,possible_transport_or_timeout,Kimi API network: timeout of 180000ms exceeded
